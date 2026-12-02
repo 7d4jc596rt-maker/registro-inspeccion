@@ -1,10 +1,24 @@
-function visitas(){document.getElementById('main').innerHTML=layout('Visitas','Planificación anual de visitas a centros',homeBtn()+`<button class="btn primary" onclick="newVisit()">+ Nueva visita</button>`)+`<div class="panel"><div class="panelbody"><div class="toolbar"><input id="vsearch" class="input" placeholder="Buscar centro" oninput="renderVisitsTable()"><select id="vmonth" class="select" onchange="renderVisitsTable()"><option value="">Todos los meses</option>${['SEP','OCT','NOV','DIC','ENE','FEB','MAR','ABR','MAY','JUN'].map(m=>`<option>${m}</option>`).join('')}</select>${courseSelect('vcourse',courseList(db.visits.map(v=>anyDateIso(v.date))),currentCourse(),'renderVisitsTable()')}<span id="vcount" class="pill"></span><button class="btn" type="button" onclick="exportVisitsMonthPDF()">Exportar PDF del mes</button></div><div class="tablewrap"><table class="table"><thead><tr><th>Fecha</th><th>Mes</th><th>Centro</th><th>Observaciones</th><th></th></tr></thead><tbody id="visitRows"></tbody></table></div></div></div>`;renderVisitsTable()}
-function renderVisitsTable(){let q=(document.getElementById('vsearch')?.value||'').toLowerCase(),m=document.getElementById('vmonth')?.value||'',k=document.getElementById('vcourse')?.value||'*';let a=db.visits.filter(x=>!q||String(x.center||'').toLowerCase().includes(q)).filter(x=>!m||x.month===m).filter(x=>visitInCourse(x,k)).sort((a,b)=>String(iso(a.date)||'').localeCompare(String(iso(b.date)||'')));const vc=document.getElementById('vcount');if(vc)vc.textContent=`${a.length} ${a.length===1?'visita':'visitas'}`;document.getElementById('visitRows').innerHTML=a.map(x=>`<tr><td>${date(x.date)}</td><td>${esc(x.month)}</td><td><b>${esc(x.center)}</b></td><td><div class="clamp">${esc(mdPlain(x.obs))}</div></td><td><button class="btn small" onclick="editVisit('${x.id}')">Editar</button> <button class="btn small danger" type="button" title="Eliminar visita" aria-label="Eliminar visita" onclick="deleteVisit('${x.id}')">🗑️</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No hay visitas.</td></tr>'}
+/* Versión 4.17: visitas pendientes de realizar (v.pendiente) con fecha de aviso (v.remindOn, AAAA-MM-DD),
+   como las actuaciones aplazadas; el mes ya no se elige en el formulario: se calcula siempre a partir de la fecha. */
+const VISIT_MONTHS=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+function visitMonth(v){const d=anyDateIso(v&&v.date);return d?VISIT_MONTHS[Number(d.slice(5,7))-1]:String(v&&v.month||'')}
+function visitIsPending(v){return !!(v&&v.pendiente)}
+function visitStatusPill(v){
+ if(visitIsPending(v))return '<span class="pill warn">Pendiente</span>';
+ const d=anyDateIso(v.date);return d&&d>todayIso()?'<span class="pill">Programada</span>':'<span class="pill ok">Realizada</span>';
+}
+function pendingVisits(list){return (list||db.visits).filter(visitIsPending).sort((a,b)=>(anyDateIso(a.date)||'9').localeCompare(anyDateIso(b.date)||'9')||String(a.center||'').localeCompare(String(b.center||''),'es'))}
+function visitPendingRow(v,ctx){
+ const d=anyDateIso(v.date);
+ return `<div class="event pend-row visit-pend-row"><div class="pend-main"><b>${d?'Prevista: '+date(d):'Sin fecha prevista'}${typeof visitRemindPill==='function'?' '+visitRemindPill(v):''}</b><button type="button" class="subject-link" onclick="editVisit('${v.id}')">${esc(v.center||'Sin centro')}</button>${String(v.obs||'').trim()?`<div class="muted clamp">${esc(mdPlain(v.obs))}</div>`:''}</div><div class="pend-side"><button class="btn small" type="button" onclick="visitRemindPostponeAsk('${v.id}')">${v.remindOn?'Cambiar aviso':'Poner aviso'}</button><button class="btn small primary" type="button" onclick="finishVisit('${v.id}')">Realizada</button></div></div>`;
+}
+function visitas(){const pend=pendingVisits();document.getElementById('main').innerHTML=layout('Visitas','Planificación anual de visitas a centros',homeBtn()+`<button class="btn primary" onclick="newVisit()">+ Nueva visita</button>`)+(pend.length?`<div class="panel visit-pend-panel"><div class="panelhead"><h2>Visitas pendientes de realizar <span class="pill warn">${pend.length}</span></h2></div><div class="panelbody"><p class="muted pend-note">De todos los cursos, por fecha prevista. «Realizada» la quita de esta lista; con «Poner aviso» la aplicación te recordará la visita ese día.</p><div class="timeline pend-list">${pend.map(v=>visitPendingRow(v)).join('')}</div></div></div>`:'')+`<div class="panel"><div class="panelbody"><div class="toolbar"><input id="vsearch" class="input" placeholder="Buscar centro" oninput="renderVisitsTable()"><select id="vmonth" class="select" onchange="renderVisitsTable()"><option value="">Todos los meses</option>${['SEP','OCT','NOV','DIC','ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO'].map(m=>`<option>${m}</option>`).join('')}</select><select id="vstatus" class="select" aria-label="Estado" onchange="renderVisitsTable()"><option value="">Todos los estados</option><option value="p">Pendientes</option><option value="r">Realizadas o programadas</option></select>${courseSelect('vcourse',courseList(db.visits.map(v=>anyDateIso(v.date))),currentCourse(),'renderVisitsTable()')}<span id="vcount" class="pill"></span><button class="btn" type="button" onclick="exportVisitsMonthPDF()">Exportar PDF del mes</button></div><div class="tablewrap"><table class="table"><thead><tr><th>Fecha</th><th>Mes</th><th>Centro</th><th>Estado</th><th>Observaciones</th><th></th></tr></thead><tbody id="visitRows"></tbody></table></div></div></div>`;renderVisitsTable()}
+function renderVisitsTable(){let q=(document.getElementById('vsearch')?.value||'').toLowerCase(),m=document.getElementById('vmonth')?.value||'',st=document.getElementById('vstatus')?.value||'',k=document.getElementById('vcourse')?.value||'*';let a=db.visits.filter(x=>!q||String(x.center||'').toLowerCase().includes(q)).filter(x=>!m||visitMonth(x)===m).filter(x=>!st||(st==='p'?visitIsPending(x):!visitIsPending(x))).filter(x=>visitInCourse(x,k)).sort((a,b)=>String(iso(a.date)||'').localeCompare(String(iso(b.date)||'')));const vc=document.getElementById('vcount');if(vc)vc.textContent=`${a.length} ${a.length===1?'visita':'visitas'}`;document.getElementById('visitRows').innerHTML=a.map(x=>`<tr${visitIsPending(x)?' class="visit-pending"':''}><td>${visitHasDate(x)?date(iso(x.date)):'<span class="muted">Sin fecha</span>'}</td><td>${esc(visitMonth(x))}</td><td><b>${esc(x.center)}</b></td><td>${visitStatusPill(x)}${visitIsPending(x)&&typeof visitRemindPill==='function'&&visitRemindPill(x)?'<div style="margin-top:4px">'+visitRemindPill(x)+'</div>':''}</td><td><div class="clamp">${esc(mdPlain(x.obs))}</div></td><td style="white-space:nowrap">${visitIsPending(x)?`<button class="btn small" type="button" onclick="finishVisit('${x.id}')">Realizada</button> `:''}<button class="btn small" onclick="editVisit('${x.id}')">Editar</button> <button class="btn small danger" type="button" title="Eliminar visita" aria-label="Eliminar visita" onclick="deleteVisit('${x.id}')">🗑️</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty">No hay visitas.</td></tr>'}
 function exportVisitsMonthPDF(){
  const month=document.getElementById('vmonth')?.value||'';
  if(!month){alert('Selecciona un mes para exportar sus visitas.');return;}
  const k=document.getElementById('vcourse')?.value||'*';
- const visits=db.visits.filter(v=>v.month===month&&visitInCourse(v,k)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ const visits=db.visits.filter(v=>visitMonth(v)===month&&visitInCourse(v,k)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
  if(!visits.length){alert('No hay visitas registradas en '+month+(k==='*'?'':' del curso '+k)+'.');return;}
  const pdf=visitsMonthPDF(month,visits);
  download(new Blob([pdf],{type:'application/pdf'}),`visitas-${month.toLowerCase()}-${k==='*'?'todos-los-cursos':k.replace('/','-')}.pdf`);
@@ -40,7 +54,7 @@ function visitsMonthPDF(month,visits){
  };
  start();
  for(const visit of visits){
-  const center=wrap(visit.center||'Sin centro',42),observation=wrap(mdPlain(visit.obs)||'—',88);
+  const center=wrap((visit.center||'Sin centro')+(visitIsPending(visit)?' (pendiente)':''),42),observation=wrap(mdPlain(visit.obs)||'—',88);
   const isoDate=String(visit.date||'');const dateText=/^\d{4}-\d{2}-\d{2}/.test(isoDate)?`${isoDate.slice(8,10)}/${isoDate.slice(5,7)}/${isoDate.slice(0,4)}`:isoDate;
   const count=Math.max(center.length,observation.length);let index=0;
   while(index<count){
@@ -73,9 +87,71 @@ function visitsMonthPDF(month,visits){
  for(let i=1;i<objects.length;i++)pdf+=`${String(offsets[i]).padStart(10,'0')} 00000 n \n`;
  return Uint8Array.from(pdf+`trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`,char=>char.charCodeAt(0));
 }
-function visitForm(x={}){return `<div class="formgrid"><div class="field"><label>Centro</label><select id="vcenter" class="select">${db.centers.map(c=>`<option ${c.name===x.center?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label>Fecha</label><input id="vdate" type="date" class="input" value="${esc(iso(x.date))}"></div><div class="field"><label>Mes</label><select id="vmon" class="select">${['SEP','OCT','NOV','DIC','ENE','FEB','MAR','ABR','MAY','JUN'].map(m=>`<option ${m===x.month?'selected':''}>${m}</option>`).join('')}</select></div><div class="field full"><label>Observaciones</label><textarea id="vobs" class="textarea">${esc(x.obs)}</textarea></div></div>`}
-function newVisit(){openModal('Nueva visita',visitForm({date:new Date().toISOString().slice(0,10)}),()=>{db.visits.push({id:uid(),center:document.getElementById('vcenter').value,date:document.getElementById('vdate').value,month:document.getElementById('vmon').value,obs:document.getElementById('vobs').value});save();closeModal();visitas()})}
-function editVisit(id){let x=db.visits.find(a=>a.id===id);if(!x)return;openModal('Editar visita',visitForm(x),()=>{Object.assign(x,{center:document.getElementById('vcenter').value,date:document.getElementById('vdate').value,month:document.getElementById('vmon').value,obs:document.getElementById('vobs').value});save();closeModal();visitas()});addModalDelete('Eliminar visita',()=>deleteVisitFromModal(id,()=>visitas()))}
+/* ---------- Formulario de la visita (V 4.17: sin «Mes»; casilla «pendiente» y fecha de aviso) ---------- */
+function visitForm(x={}){
+ const known=!x.center||db.centers.some(c=>c.name===x.center);
+ const pend=visitIsPending(x),r=pend?iso(x.remindOn||''):'';
+ return `<div class="formgrid"><div class="field"><label for="vcenter">Centro</label><select id="vcenter" class="select">${known?'':`<option selected>${esc(x.center)}</option>`}${db.centers.map(c=>`<option ${c.name===x.center?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+ <div class="field"><label for="vdate" id="vdateLabel">${pend?'Fecha prevista':'Fecha'}</label><input id="vdate" type="date" class="input" value="${esc(iso(x.date))}" onchange="visitPendSync()"><p id="vmonthHint" class="muted remind-hint"></p></div>
+ <div class="field full"><label class="gate-check"><input id="vpend" type="checkbox" ${pend?'checked':''} onchange="visitPendSync(true)"> Visita pendiente de realizar</label></div>
+ <div class="field full remind-field" id="vremindBox"><label for="vremind">Aviso (la aplicación te recordará la visita ese día)</label>
+  <div class="remind-row"><input id="vremind" class="input" type="date" value="${esc(r)}" onchange="visitPendSync()"><button type="button" class="btn small vremind-btn" onclick="visitRemindQuick('fecha')">El día de la visita</button><button type="button" class="btn small vremind-btn" onclick="visitRemindQuick(1)">Mañana</button><button type="button" class="btn small vremind-btn" onclick="visitRemindQuick(7)">+1 semana</button><button type="button" class="btn small vremind-btn" onclick="visitRemindQuick(0)">Sin aviso</button></div>
+  <p id="vremindHint" class="muted remind-hint"></p></div>
+ <div class="field full"><label for="vobs">Observaciones</label><textarea id="vobs" class="textarea">${esc(x.obs)}</textarea></div></div>`;
+}
+function visitRemindQuick(n){
+ const i=document.getElementById('vremind');if(!i||i.disabled)return;
+ if(n==='fecha'){const d=document.getElementById('vdate')?.value;if(!d){alert('Indica primero la fecha prevista de la visita.');return}i.value=d}
+ else i.value=n?addDaysIso(todayIso(),n):'';
+ visitPendSync();
+}
+function visitPendSync(toggled){
+ const p=document.getElementById('vpend'),i=document.getElementById('vremind'),h=document.getElementById('vremindHint'),box=document.getElementById('vremindBox'),dl=document.getElementById('vdateLabel'),d=document.getElementById('vdate'),mh=document.getElementById('vmonthHint');
+ if(mh){const m=d?.value?VISIT_MONTHS[Number(d.value.slice(5,7))-1]:'';mh.textContent=m?'Mes: '+m+' (se calcula a partir de la fecha)':''}
+ if(!p||!i)return;
+ const pend=p.checked;
+ if(dl)dl.textContent=pend?'Fecha prevista':'Fecha';
+ i.disabled=!pend;document.querySelectorAll('.vremind-btn').forEach(b=>b.disabled=!pend);
+ if(box)box.classList.toggle('is-off',!pend);
+ /* Al marcarla como pendiente, si tiene fecha futura y no hay aviso, se propone avisar ese mismo día */
+ if(toggled&&pend&&!i.value&&d?.value&&d.value>=todayIso())i.value=d.value;
+ if(!h)return;
+ if(!pend){h.textContent='Solo las visitas pendientes llevan aviso.';return}
+ const v=i.value;
+ h.textContent=!v?'Sin aviso: la visita aparece entre las pendientes, pero la aplicación no te la recordará.':v>todayIso()?`La aplicación te avisará el ${date(v)} de que esta visita está pendiente.`:'La fecha ya ha llegado: la aplicación te avisará en cuanto guardes.';
+}
+function readVisitForm(){
+ const pend=document.getElementById('vpend').checked,d=document.getElementById('vdate').value;
+ const o={center:document.getElementById('vcenter').value,date:d,obs:document.getElementById('vobs').value,pendiente:pend,remindOn:pend?iso(document.getElementById('vremind').value||''):''};
+ o.month=visitMonth(o);
+ return o;
+}
+function cleanVisit(v){if(!v.pendiente){delete v.pendiente;delete v.remindOn}else if(!v.remindOn)delete v.remindOn;return v}
+/* Tras guardar, se vuelve a pintar la pantalla en la que estaba (Visitas, ficha del centro o Inicio) */
+function visitsRefresh(){
+ if(typeof remindNavBadge==='function')remindNavBadge();
+ if(document.getElementById('modal')?.classList.contains('show')&&document.getElementById('remindDlg')&&typeof remindOpenDialog==='function')remindOpenDialog(true);
+ if(document.querySelector('.center-fixed-head')&&typeof curCenterId!=='undefined'&&curCenterId)return centerDetail(curCenterId,'visitas');
+ if(document.getElementById('visitRows'))return visitas();
+ if(document.querySelector('.nav button[data-view="dashboard"].active'))return dashboard();
+ visitas();
+}
+function openVisitModal(title,x,onSave){openModal(title,visitForm(x),onSave);visitPendSync()}
+function newVisit(){openVisitModal('Nueva visita',{date:todayIso()},()=>{db.visits.push(cleanVisit({id:uid(),createdAt:nowIso(),...readVisitForm()}));save();closeModal();visitsRefresh()})}
+function editVisit(id){
+ const x=db.visits.find(a=>a.id===id);if(!x)return;
+ openVisitModal('Editar visita',x,()=>{Object.assign(x,readVisitForm(),{updatedAt:nowIso()});cleanVisit(x);save();closeModal();visitsRefresh()});
+ addModalDelete('Eliminar visita',()=>deleteVisitFromModal(id,visitsRefresh));
+}
+/* Marcar como realizada: si no tenía fecha o la fecha prevista es futura, se pone la de hoy */
+function finishVisit(id){
+ const v=db.visits.find(x=>x.id===id);if(!v)return;
+ const d=anyDateIso(v.date),today=todayIso();
+ if(!d||d>today){if(!confirm(`¿Marcar como realizada la visita a «${v.center}» con fecha de hoy (${date(today)})?\n\nSi la hiciste otro día, puedes cambiar la fecha editándola.`))return;v.date=today}
+ v.pendiente=false;cleanVisit(v);v.month=visitMonth(v);v.updatedAt=nowIso();save();
+ if(document.getElementById('modal')?.classList.contains('show')&&!document.getElementById('remindDlg'))closeModal();
+ visitsRefresh();
+}
 /* Versión 4.10: eliminar la visita desde su ventana de edición */
 function deleteVisitFromModal(id,after){
  const visit=db.visits.find(v=>v.id===id);if(!visit)return;
@@ -84,24 +160,18 @@ function deleteVisitFromModal(id,after){
 }
 function deleteVisit(id){
  const visit=db.visits.find(v=>v.id===id);if(!visit)return;
- if(!confirm(`¿Eliminar la visita a «${visit.center}» del ${date(visit.date)}? Esta acción no se puede deshacer.`))return;
- db.visits=db.visits.filter(v=>v.id!==id);save();renderVisitsTable();
+ if(!confirm(`¿Eliminar la visita a «${visit.center}»${visitHasDate(visit)?' del '+date(iso(visit.date)):' (sin fecha)'}? Esta acción no se puede deshacer.`))return;
+ db.visits=db.visits.filter(v=>v.id!==id);save();visitsRefresh();
 }
 function newVisitForCenter(cid){
  const c=db.centers.find(x=>x.id===cid);if(!c)return;
- const today=new Date().toISOString().slice(0,10);
- const months=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
- openModal('Añadir visita',visitForm({center:c.name,date:today,month:months[Number(today.slice(5,7))-1]}),()=>{
-  const selectedCenter=document.getElementById('vcenter').value;
-  db.visits.push({id:uid(),center:selectedCenter,date:document.getElementById('vdate').value,month:document.getElementById('vmon').value,obs:document.getElementById('vobs').value});
+ openVisitModal('Añadir visita',{center:c.name,date:todayIso()},()=>{
+  db.visits.push(cleanVisit({id:uid(),createdAt:nowIso(),...readVisitForm()}));
   save();closeModal();centerDetail(cid,'visitas');
  });
 }
-function editVisitFromCenter(id,cid){
- const visit=db.visits.find(v=>v.id===id);if(!visit)return;
- openModal('Editar visita',visitForm(visit),()=>{
-  Object.assign(visit,{center:document.getElementById('vcenter').value,date:document.getElementById('vdate').value,month:document.getElementById('vmon').value,obs:document.getElementById('vobs').value});
-  save();closeModal();centerDetail(cid,'visitas');
- });
- addModalDelete('Eliminar visita',()=>deleteVisitFromModal(id,()=>centerDetail(cid,'visitas')));
+function editVisitFromCenter(id,cid){editVisit(id)}
+/* Migración 4.17: el mes de cada visita con fecha se recalcula a partir de la fecha */
+function migrateV417Visits(){
+ db.visits.forEach(v=>{const m=visitMonth(v);if(m!==v.month)v.month=m;if(v.pendiente!==true)cleanVisit(v)});
 }

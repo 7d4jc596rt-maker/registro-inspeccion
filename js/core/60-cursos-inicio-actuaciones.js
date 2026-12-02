@@ -185,15 +185,17 @@ function dashboard(){
  const pending=pendingActions.length;
  const postponed=postponedActions();
  const today=todayIso();
- const next=db.visits.filter(x=>x.date>=today).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
- const last=db.visits.filter(x=>x.date&&x.date<today).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
+ /* Versión 4.17: las visitas pendientes de realizar van en su propia lista y no se cuentan como próximas ni realizadas */
+ const visPend=pendingVisits();
+ const next=db.visits.filter(x=>!visitIsPending(x)&&x.date>=today).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
+ const last=db.visits.filter(x=>!visitIsPending(x)&&x.date&&x.date<today).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
  const pendingRow=a=>`<div class="event pend-row${prioClass(a)}"><div class="pend-main"><b>${date(a.date)} · ${esc(a.center||'Sin centro')}${actionMeta(a)}</b><button type="button" class="subject-link" onclick="editAction('${a.id}')">${esc(a.subject||'(sin asunto)')}</button></div><div class="pend-side">${remindPill(a)}${prioPill(a)}<button class="btn small" onclick="finishActionFromHome('${a.id}')">Finalizar</button></div></div>`;
  const prioGroups=[['alta','Prioridad alta'],['media','Prioridad media'],['baja','Prioridad baja'],['','Sin prioridad']].map(([p,label])=>[label,pendingActions.filter(a=>(PRIO_LABEL[a.priority]?a.priority:'')===p)]).filter(g=>g[1].length);
  const withHeads=prioGroups.length>1||(prioGroups.length===1&&prioGroups[0][0]!=='Sin prioridad');
  const go=v=>v==='registroPendientes'?'registroPending()':`nav('${v}')`;
  const card=(n,label,view)=>`<div class="card link" role="button" tabindex="0" onclick="${go(view)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${go(view)}}"><div class="metric">${n}</div><div class="label">${label}</div></div>`;
  const visitRow=(v,pill)=>`<div class="kpi" style="padding:8px 0;border-bottom:1px solid var(--line)"><div><b style="font-size:12px">${date(v.date)}</b><div class="muted" style="font-size:11px">${esc(v.center)}</div></div>${pill}</div>`;
- const visitsBody=`<h3 class="home-sub">Próximas visitas</h3>${next.map(v=>visitRow(v,`<span class="pill">${esc(v.month||'')}</span>`)).join('')||'<div class="empty">No hay visitas próximas.</div>'}<h3 class="home-sub" style="margin-top:18px">Últimas visitas realizadas</h3>${last.map(v=>visitRow(v,'<span class="pill ok">Realizada</span>')).join('')||'<div class="empty">No hay visitas realizadas.</div>'}`;
+ const visitsBody=(visPend.length?`<h3 class="home-sub">Visitas pendientes de realizar <span class="pill warn">${visPend.length}</span></h3><div class="timeline pend-list">${visPend.map(v=>visitPendingRow(v)).join('')}</div><div style="height:14px"></div>`:'')+`<h3 class="home-sub">Próximas visitas</h3>${next.map(v=>visitRow(v,`<span class="pill">${esc(visitMonth(v))}</span>`)).join('')||'<div class="empty">No hay visitas próximas.</div>'}<h3 class="home-sub" style="margin-top:18px">Últimas visitas realizadas</h3>${last.map(v=>visitRow(v,'<span class="pill ok">Realizada</span>')).join('')||'<div class="empty">No hay visitas realizadas.</div>'}`;
  const pendingBody=pending?`<p class="muted pend-note">Ordenadas por prioridad y, dentro de cada una, de la más antigua a la más reciente.</p>`+prioGroups.map(([label,items])=>`${withHeads?`<h3 class="home-sub pend-head">${label} <span class="pill">${items.length}</span></h3>`:''}<div class="timeline pend-list">${items.map(pendingRow).join('')}</div>`).join(''):'<div class="empty">No hay actuaciones pendientes.</div>';
  document.getElementById('main').innerHTML=layout('Inicio','Visión rápida de la actividad inspectora del curso 2026/27',`<button class="btn" onclick="pasteActionStart()">Pegar actuación de Claude</button><button class="btn primary" onclick="newAction()">+ Introducir actuación</button>`)+
  /* Versión 4.10: sin el recuadro «Actuaciones pendientes»; el bloque desplegable ocupa su lugar, arriba del todo */
@@ -206,7 +208,7 @@ function dashboard(){
  homeBlock('pending','Actuaciones pendientes',`<span class="pill ${pending?'warn':''}">${pending}</span><button class="btn small" onclick="stopEv(event);registroPending()">Ver pendientes</button>`,pendingBody)+
  (postponed.length?homeBlock('postponed','Actuaciones aplazadas',`<span class="pill">${postponed.length}</span>`,postponedBody(postponed)):'')+
  homeRequestsPanel()+
- homeBlock('visits','Visitas',`<button class="btn small" onclick="stopEv(event);nav('visitas')">Ver visitas</button>`,visitsBody)+
+ homeBlock('visits','Visitas',`${visPend.length?`<span class="pill warn" title="Visitas pendientes de realizar">${visPend.length} pendiente${visPend.length===1?'':'s'}</span>`:''}<button class="btn small" onclick="stopEv(event);nav('visitas')">Ver visitas</button>`,visitsBody)+
  calendarBlock();
  remindOnStart();remindNavBadge();
 }

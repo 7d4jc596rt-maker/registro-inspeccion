@@ -18,7 +18,7 @@ function centerDetail(id,tab=activeCenterTab){
  const ev=(a,withFinish)=>`<div class="event${prioClass(a)}"><b>${date(a.date)}${a.mode?' · '+esc(a.mode):''} · ${a.finalizada?'Finalizada':'Pendiente'}${actionMeta(a)} ${prioPill(a)} ${remindPill(a)}</b><div><button type="button" class="subject-link" onclick="editAction('${a.id}')">${esc(a.subject||'(sin asunto)')}</button></div>${withFinish&&!a.finalizada?`<button class="btn small" onclick="finishActionFromCenter('${a.id}','${c.id}')">Marcar como finalizada</button>`:''}</div>`;
  const actions=`<h3>Actuaciones pendientes (${pending.length})</h3><div class="timeline">${pending.map(a=>ev(a,true)).join('')||'<div class="empty">No hay actuaciones pendientes en este centro.</div>'}</div><div id="centerActsCourse">${centerActsHTML(c)}</div>`;
  const notesHtml=`<div class="section-head"><h3>Notas del centro (${notes.length})</h3><button class="btn small primary" onclick="newCenterNote('${c.id}')">+ Añadir nota</button></div><div class="timeline">${notes.map(n=>`<div class="event note"><b>${n.date?date(n.date):'Sin fecha'}${n.title?' · '+esc(n.title):''}${n.source==='notion'?' · <span class="muted">Notion</span>':''}</b><div class="md-view">${mdRender(n.text)}</div><button class="btn small" onclick="editCenterNote('${n.id}','${c.id}')">Editar</button> <button class="btn small danger" aria-label="Eliminar nota" onclick="deleteCenterNote('${n.id}','${c.id}')">🗑️</button></div>`).join('')||'<div class="empty">Sin notas. Aquí puedes guardar comentarios y observaciones generales sobre el centro.</div>'}</div>`;
- const visits=`<div id="centerVisitsCourse">${centerVisitsHTML(c)}</div>`;
+ const visits=`${centerVisitsPendingHTML(c)}<div id="centerVisitsCourse">${centerVisitsHTML(c)}</div>`;
  const reqPending=centerRequests.filter(x=>!x.finalizada).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));
  const requests=`<h3>Peticiones y requerimientos pendientes (${reqPending.length})</h3><div class="timeline">${reqPending.map(x=>centerReqEvent(x,c)).join('')||'<div class="empty">No hay peticiones ni requerimientos pendientes en este centro.</div>'}</div><div id="centerReqCourse">${centerReqHTML(c)}</div>`;
  const sec=(key,html)=>`<section id="center-panel-${key}" class="center-section" role="region" aria-labelledby="center-menu-${key}" data-tab="${key}" ${tab===key?'':'hidden'}>${html}</section>`;
@@ -30,7 +30,7 @@ function centerDetail(id,tab=activeCenterTab){
 /* Versión 4.7: «Otros datos» del centro, justo debajo de «Datos del centro». Sin «Días no lectivos» y con el
    bloque «Comedor» (Gestión, Nº comensales, Observaciones), que se guarda en la ficha del centro (c.comedor). */
 function centerOtrosHTML(c){
- return `<h3>Otros datos del centro</h3><div class="center-extra-grid">${centerComedorCard(c)}${centerSpecialCard(c,'Prof. Prácticas','Profesorado en prácticas')}${pacCenterCard(c)}${centerSpecialCard(c,'Dep. Orientación','Departamento de orientación')}${acCenterCard(c)}${centerSpecialCard(c,'Combinada','Alumnado en combinada')}${centerSpecialCard(c,'Relixión','Religión')}${centerSpecialCard(c,'EscolarizaciónExtraordinarias-B','Escolarizaciones extraordinarias')}${centerSpecialCard(c,'EscolarizaciónCursoInferior','Escolarización curso inferior')}${centerSpecialCard(c,'EOE_At.Dom_Cambio mod_Flexibili','Atención educativa domiciliaria')}</div>`;
+ return `<h3>Otros datos del centro</h3><div class="center-extra-grid">${centerComedorCard(c)}${centerTransporteCard(c)}${centerSpecialCard(c,'Prof. Prácticas','Profesorado en prácticas')}${pacCenterCard(c)}${centerSpecialCard(c,'Dep. Orientación','Departamento de orientación')}${acCenterCard(c)}${centerSpecialCard(c,'Combinada','Alumnado en combinada')}${centerSpecialCard(c,'Relixión','Religión')}${centerSpecialCard(c,'EscolarizaciónExtraordinarias-B','Escolarizaciones extraordinarias')}${centerSpecialCard(c,'EscolarizaciónCursoInferior','Escolarización curso inferior')}${centerSpecialCard(c,'EOE_At.Dom_Cambio mod_Flexibili','Atención educativa domiciliaria')}</div>`;
 }
 const COMEDOR_FIELDS=[['gestion','Gestión'],['comensales','Nº comensales'],['obs','Observaciones']];
 function centerComedorCard(c){
@@ -46,6 +46,39 @@ function editComedor(cid){
   if(COMEDOR_FIELDS.some(([k])=>o[k]))c.comedor={...o,updatedAt:nowIso()};else delete c.comedor;
   save();closeModal();centerDetail(cid,'otros');
  });
+}
+
+/* Versión 4.17: bloque «Transporte» (transporte escolar del centro): Número de líneas y Observaciones (c.transporte) */
+const TRANSPORTE_FIELDS=[['lineas','Número de líneas'],['obs','Observaciones']];
+function centerTransporteCard(c){
+ const d=(c.transporte&&typeof c.transporte==='object')?c.transporte:{},has=TRANSPORTE_FIELDS.some(([k])=>String(d[k]||'').trim());
+ return `<div class="panel center-extra-card"><div class="panelhead"><h3>Transporte</h3><button class="btn small primary" type="button" onclick="editTransporte('${esc(c.id)}')">${has?'Editar':'Añadir datos'}</button></div><div class="panelbody"><dl class="center-data-list">${TRANSPORTE_FIELDS.map(([k,l])=>`<div><dt>${l}</dt><dd>${k==='obs'&&String(d[k]||'').trim()?`<div class="md-view">${mdRender(d[k])}</div>`:esc(d[k]||'—')}</dd></div>`).join('')}</dl></div></div>`;
+}
+function editTransporte(cid){
+ const c=db.centers.find(x=>x.id===cid);if(!c)return;
+ const d=(c.transporte&&typeof c.transporte==='object')?c.transporte:{};
+ openModal('Transporte · '+c.name,`<div class="formgrid"><div class="field"><label for="traLineas">Número de líneas</label><input id="traLineas" type="number" min="0" inputmode="numeric" class="input" style="width:100%" value="${esc(d.lineas||'')}"></div><div class="field full"><label for="traObs">Observaciones</label><textarea id="traObs" class="textarea" data-md="1">${esc(d.obs||'')}</textarea></div></div>`,()=>{
+  const o={lineas:document.getElementById('traLineas').value.trim(),obs:document.getElementById('traObs').value.trim()};
+  if(TRANSPORTE_FIELDS.some(([k])=>o[k]))c.transporte={...o,updatedAt:nowIso()};else delete c.transporte;
+  save();closeModal();centerDetail(cid,'otros');
+ });
+}
+/* Migración 4.17: el texto del antiguo campo «Transporte» de las características por curso pasa a las
+   Observaciones del bloque «Transporte» (como se hizo con «Comedor» en la 4.8). Se hace una sola vez. */
+function migrateV417(){
+ if(typeof migrateV417Visits==='function')migrateV417Visits();
+ if(db.migratedV417)return;
+ db.centers.forEach(c=>{
+  const store=c.caracteristicas||{};
+  const items=Object.keys(store).sort().map(k=>[k,String(store[k]?.transporte||'').trim()]).filter(([,t])=>t);
+  if(!items.length)return;
+  const txt=items.length===1?items[0][1]:items.map(([k,t])=>`${k}: ${t}`).join('\n');
+  const d=(c.transporte&&typeof c.transporte==='object')?c.transporte:{lineas:'',obs:''};
+  const prev=String(d.obs||'').trim();
+  if(prev.includes(txt))return;
+  c.transporte={...d,obs:prev?prev+'\n\n'+txt:txt,updatedAt:nowIso()};
+ });
+ db.migratedV417=true;
 }
 
 /* ---------- Exportación CSV ---------- */

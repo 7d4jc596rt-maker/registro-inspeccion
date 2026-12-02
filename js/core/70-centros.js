@@ -84,12 +84,21 @@ function centerActsHTML(c){
  <div class="timeline">${list.map(a=>centerActEvent(a,c)).join('')||`<div class="empty">No hay actuaciones en ${label}.</div>`}</div>
  ${all.length?`<button class="btn" onclick="registroForCenter(${esc(JSON.stringify(c.name))},'${k}')">Ver en el registro</button>`:''}`;
 }
+function centerVisitEvent(v,c){
+ const pend=visitIsPending(v);
+ return `<div class="event${pend?' visit-pending-ev':''}"><b>${visitHasDate(v)?(pend?'Prevista: ':'')+date(iso(v.date)):(pend?'Sin fecha prevista':'Sin fecha <span class="muted">· edítala para indicar la fecha</span>')}${pend?' · '+visitStatusPill(v)+' '+visitRemindPill(v):''}</b><div class="md-view">${mdRender(v.obs||v.notes||v.observations)||'<p>Visita al centro</p>'}</div><div class="event-actions"><button class="btn small" type="button" onclick="editVisitFromCenter('${v.id}','${c.id}')">Editar</button>${pend?` <button class="btn small" type="button" onclick="visitRemindPostponeAsk('${v.id}')">${v.remindOn?'Cambiar aviso':'Poner aviso'}</button> <button class="btn small primary" type="button" onclick="finishVisit('${v.id}')">Marcar como realizada</button>`:''}</div></div>`;
+}
+/* Versión 4.17: arriba, las visitas pendientes de realizar del centro (de cualquier curso) */
+function centerVisitsPendingHTML(c){
+ const list=pendingVisits(db.visits.filter(v=>v.center===c.name));
+ return `<h3>Visitas pendientes de realizar (${list.length})</h3><div class="timeline">${list.map(v=>centerVisitEvent(v,c)).join('')||'<div class="empty">No hay visitas pendientes en este centro.</div>'}</div>`;
+}
 function centerVisitsHTML(c){
  const all=db.visits.filter(v=>v.center===c.name),k=getCenterCourse(c.id,'vis');
  const list=all.filter(v=>visitInCourse(v,k)).sort((a,b)=>(iso(b.date)||'9').localeCompare(iso(a.date)||'9'));
- return `<h3>Visitas ${k==='*'?'de todos los cursos':'del curso '+k} (${list.length})</h3>
+ return `<h3 class="after-block">Visitas ${k==='*'?'de todos los cursos':'del curso '+k} (${list.length})</h3>
  <div class="course-bar"><label for="cVisCourse">Curso</label>${courseSelect('cVisCourse',courseList(all.map(v=>anyDateIso(v.date))),k,`setCenterCourse('${c.id}','vis',this.value)`)}<span class="muted">${all.length} en total en este centro</span></div>
- <div class="timeline">${list.map(v=>`<div class="event"><b>${visitHasDate(v)?date(iso(v.date)):'Sin fecha <span class="muted">· edítala para indicar la fecha</span>'}</b><div class="md-view">${mdRender(v.obs||v.notes||v.observations)||'<p>Visita al centro</p>'}</div><button class="btn small" type="button" onclick="editVisitFromCenter('${v.id}','${c.id}')">Editar</button></div>`).join('')||`<div class="empty">No hay visitas en ${k==='*'?'ningún curso':'el curso '+k}.</div>`}</div>`;
+ <div class="timeline">${list.map(v=>centerVisitEvent(v,c)).join('')||`<div class="empty">No hay visitas en ${k==='*'?'ningún curso':'el curso '+k}.</div>`}</div>`;
 }
 function centerReqEvent(x,c){return `<div class="event${x.finalizada?'':' req-pending'}"><b>${esc(x.type)} · ${date(x.date)} · ${x.finalizada?'Finalizado':'Pendiente'}</b><div>${esc(x.subject||'(sin asunto)')}</div>${String(x.details||'').trim()?`<div class="md-view">${mdRender(x.details)}</div>`:''}<div class="event-actions"><button class="btn small" type="button" onclick="editCenterRequest('${x.id}','${c.id}')">Editar</button>${x.finalizada?'':` <button class="btn small" type="button" onclick="finishCenterRequest('${x.id}','${c.id}')">Marcar como finalizado</button>`}</div></div>`}
 function centerReqHTML(c){
